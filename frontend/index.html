@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sinhala NLP Writer</title>
+  <style>
+    :root {
+      --ink: #1f2933;
+      --muted: #67727e;
+      --line: #d8dee5;
+      --paper: #ffffff;
+      --canvas: #f3f6f7;
+      --accent: #0b6b5f;
+      --accent-soft: #e3f2ed;
+      --ghost: #9aa3ad;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--canvas);
+      font-family: "Noto Sans Sinhala", "Nirmala UI", sans-serif;
+    }
+    header {
+      background: #173b3a;
+      color: white;
+      padding: 20px max(20px, calc((100% - 1100px) / 2));
+    }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { margin-bottom: 4px; font-size: 24px; font-weight: 650; }
+    header p { margin-bottom: 0; color: #c6ded8; }
+    main { max-width: 1100px; margin: 26px auto; padding: 0 20px 40px; }
+    .panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+    .writer-grid { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 22px; }
+    #live-editor {
+      min-height: 155px;
+      padding: 18px;
+      border: 2px solid #b7c5c8;
+      border-radius: 6px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-size: 22px;
+      line-height: 1.85;
+      outline: none;
+    }
+    #live-editor:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #d9eee8; }
+    .hint, .status, .source { color: var(--muted); font-size: 13px; }
+    .segmentation { min-height: 45px; padding: 12px; border-left: 3px solid var(--accent); background: #f5faf8; line-height: 2; font-size: 20px; }
+    .token-pill { border-radius: 4px; padding: 1px 2px; }
+    .token-known { color: #167744; }
+    .token-typing { color: #1355d6; font-weight: 650; background: #e8f0ff; }
+    .token-corrected { color: #a8271b; background: #fdeceb; text-decoration: underline wavy #c0392b; cursor: pointer; }
+    .token-corrected:hover { background: #fbd8d5; }
+    .token-unknown { color: #8a5a00; background: #fff3d6; }
+    .token-short { color: var(--muted); }
+    .ghost-suggestion { color: var(--ghost); }
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 10px; }
+    .legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+    .suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    button {
+      cursor: pointer;
+      border: 1px solid #b7c5c8;
+      border-radius: 5px;
+      background: white;
+      color: var(--ink);
+      padding: 8px 11px;
+      font: inherit;
+    }
+    button:hover { border-color: var(--accent); background: var(--accent-soft); }
+    button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+    button.primary:hover { background: #085649; }
+    .suggestion { text-align: left; min-width: 120px; }
+    .suggestion strong { display: block; font-size: 16px; font-weight: 600; }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+    .feature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+    textarea, input {
+      width: 100%; margin: 8px 0 12px; padding: 10px; border: 1px solid var(--line); border-radius: 5px;
+      font: inherit; font-size: 16px;
+    }
+    textarea { min-height: 105px; resize: vertical; }
+    pre { max-height: 360px; overflow: auto; padding: 14px; border-radius: 5px; background: #172526; color: #d9eee8; white-space: pre-wrap; }
+    .hidden { display: none; }
+    @media (max-width: 760px) {
+      main { padding: 0 12px 28px; margin-top: 14px; }
+      .panel { padding: 16px; }
+      .writer-grid, .feature-grid { grid-template-columns: 1fr; }
+      #live-editor { font-size: 19px; min-height: 130px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Sinhala NLP Writer</h1>
+    <p>Live segmentation and context-aware word suggestions.</p>
+  </header>
+  <main>
+    <section class="panel">
+      <h2>Live Writer</h2>
+      <div class="writer-grid">
+        <div>
+          <div id="live-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Sinhala live editor" spellcheck="false"></div>
+          <p class="hint">Type continuously with no spaces. Press Tab or ArrowRight to accept the gray suggestion. Click a <span class="token-pill token-corrected">red</span> word to auto-correct it.</p>
+          <div class="controls">
+            <button id="analyze-writer" class="primary">Run Full Analysis</button>
+            <button id="clear-writer">Clear</button>
+          </div>
+        </div>
+        <div>
+          <h3>Segmented Text</h3>
+          <div id="segmentation" class="segmentation">Start typing Sinhala text.</div>
+          <div class="legend">
+            <span><span class="dot" style="background:#1f2933"></span>known word</span>
+            <span><span class="dot" style="background:#1355d6"></span>typing</span>
+            <span><span class="dot" style="background:#c0392b"></span>possible typo (click to fix)</span>
+            <span><span class="dot" style="background:#8a5a00"></span>unrecognized</span>
+          </div>
+          <h3 style="margin-top: 20px">Suggestions</h3>
+          <div id="suggestions" class="suggestions"></div>
+          <p id="writer-status" class="status"></p>
+        </div>
+      </div>
+      <div id="writer-result" class="hidden"><h3>Full Analysis</h3><pre></pre></div>
+    </section>
+
+    <section class="feature-grid">
+      <section class="panel">
+        <h2>Segmentation</h2>
+        <textarea id="segment-text" placeholder="Enter Sinhala text"></textarea>
+        <button data-endpoint="segment" data-input="segment-text" data-output="segment-result">Segment Text</button>
+        <pre id="segment-result" class="hidden"></pre>
+      </section>
+      <section class="panel">
+        <h2>Masked Word Prediction</h2>
+        <textarea id="mlm-text" placeholder="Use &lt;mask&gt;, for example: රාජ්‍ය &lt;mask&gt;"></textarea>
+        <button data-endpoint="mlm" data-input="mlm-text" data-output="mlm-result" data-mask="true">Predict Word</button>
+        <pre id="mlm-result" class="hidden"></pre>
+      </section>
+      <section class="panel">
+        <h2>Keywords</h2>
+        <textarea id="keywords-text" placeholder="Enter Sinhala text"></textarea>
+        <button data-endpoint="keywords" data-input="keywords-text" data-output="keywords-result">Extract Keywords</button>
+        <pre id="keywords-result" class="hidden"></pre>
+      </section>
+      <section class="panel">
+        <h2>POS and Morphology</h2>
+        <textarea id="pos-text" placeholder="Enter Sinhala text"></textarea>
+        <button data-endpoint="pos" data-input="pos-text" data-output="pos-result">Tag Text</button>
+        <pre id="pos-result" class="hidden"></pre>
+      </section>
+    </section>
+  </main>
+  <script>
+    const editor = document.querySelector('#live-editor');
+    const segmentation = document.querySelector('#segmentation');
+    const suggestions = document.querySelector('#suggestions');
+    const writerStatus = document.querySelector('#writer-status');
+    const writerResult = document.querySelector('#writer-result');
+    let debounceTimer;
+    let latestRequest = 0;
+    let currentSuggestion = null;
+    let isFormatting = false;
+    let latestRealtime = null; // last successful /realtime response (source of char offsets)
+
+    function editorText() {
+      return editor.textContent.replace(/\u00a0/g, ' ').trim();
+    }
+
+    function moveCursorToEnd() {
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+
+    // Replaces the raw buffer contents. Used only for programmatic accept/correct
+    // actions (never to insert spaces) so the buffer stays a single continuous,
+    // unbroken character stream exactly as the user typed it.
+    function setEditorText(text) {
+      isFormatting = true;
+      editor.textContent = text;
+      moveCursorToEnd();
+      isFormatting = false;
+    }
+
+    const STATUS_CLASS = {
+      known: 'token-known',
+      typing: 'token-typing',
+      corrected: 'token-corrected',
+      unknown: 'token-unknown',
+      short: 'token-short',
+    };
+
+    function renderSegmentation(data) {
+      segmentation.replaceChildren();
+      const diagnostics = data.token_diagnostics || [];
+      diagnostics.forEach((diag, idx) => {
+        if (idx) segmentation.append(' ');
+        const span = document.createElement('span');
+        span.className = `token-pill ${STATUS_CLASS[diag.status] || 'token-known'}`;
+        span.textContent = diag.token;
+        if (diag.status === 'corrected' && diag.suggestion) {
+          span.title = `Click to correct to "${diag.suggestion}"`;
+          span.addEventListener('click', () => applyCorrection(idx, diag));
+        }
+        segmentation.append(span);
+      });
+      const ghostWord = currentSuggestion?.token_str;
+      if (ghostWord) {
+        const ghost = document.createElement('span');
+        ghost.className = 'ghost-suggestion';
+        ghost.textContent = `${diagnostics.length ? ' ' : ''}${ghostWord}`;
+        segmentation.append(ghost);
+      }
+      if (!diagnostics.length && !ghostWord) {
+        segmentation.textContent = 'Start typing Sinhala text.';
+      }
+    }
+
+    function renderSuggestions(predictions) {
+      suggestions.replaceChildren();
+      currentSuggestion = predictions[0] || null;
+      for (const prediction of predictions) {
+        const button = document.createElement('button');
+        button.className = 'suggestion';
+        button.innerHTML = `<strong>${prediction.token_str}</strong><span class="source">${prediction.source.replaceAll('_', ' ')}</span>`;
+        button.addEventListener('click', () => acceptSuggestion(prediction));
+        suggestions.append(button);
+      }
+    }
+
+    // Splice the accepted word into the continuous no-space buffer: completing an
+    // in-progress trailing word replaces only that trailing portion; a next-word
+    // suggestion is appended directly with no space, so the buffer always stays a
+    // single unbroken character stream (segmentation/spacing is only a rendered
+    // view, never written back into the buffer).
+    function acceptSuggestion(prediction = currentSuggestion) {
+      if (!prediction || !latestRealtime) return;
+      const buffer = latestRealtime.normalized_text;
+      const activePrefix = latestRealtime.active_prefix || '';
+      const nextBuffer = activePrefix
+        ? buffer.slice(0, buffer.length - activePrefix.length) + prediction.token_str
+        : buffer + prediction.token_str;
+      setEditorText(nextBuffer);
+      renderRealtime();
+    }
+
+    // Splice a click-to-fix correction into the buffer at the clicked token's exact
+    // character offset. Tokens are contiguous over the normalized buffer, so the
+    // offset is just the sum of the lengths of all preceding tokens.
+    function applyCorrection(tokenIndex, diag) {
+      if (!latestRealtime || !diag.suggestion) return;
+      const tokens = latestRealtime.segmented_tokens;
+      let offset = 0;
+      for (let i = 0; i < tokenIndex; i++) offset += tokens[i].length;
+      const buffer = latestRealtime.normalized_text;
+      const nextBuffer = buffer.slice(0, offset) + diag.suggestion + buffer.slice(offset + tokens[tokenIndex].length);
+      setEditorText(nextBuffer);
+      renderRealtime();
+    }
+
+    async function renderRealtime() {
+      const text = editorText();
+      const requestId = ++latestRequest;
+      clearTimeout(debounceTimer);
+      if (!text) {
+        latestRealtime = null;
+        segmentation.textContent = 'Start typing Sinhala text.';
+        renderSuggestions([]);
+        writerStatus.textContent = '';
+        return;
+      }
+      writerStatus.textContent = 'Updating suggestions...';
+      try {
+        const response = await fetch('/realtime', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({text, top_k_words: 5}),
+        });
+        if (!response.ok) throw new Error(await response.text());
+        const data = await response.json();
+        if (requestId !== latestRequest) return;
+        latestRealtime = data;
+        renderSuggestions(data.next_word_predictions || []);
+        renderSegmentation(data);
+        writerStatus.textContent = data.next_word_predictions?.length ? 'Press Tab to accept the gray suggestion.' : 'No word suggestion is available yet.';
+      } catch (error) {
+        if (requestId === latestRequest) writerStatus.textContent = `Live prediction unavailable: ${error.message}`;
+      }
+    }
+
+    editor.addEventListener('input', () => {
+      if (isFormatting) return;
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(renderRealtime, 280);
+    });
+    editor.addEventListener('keydown', (event) => {
+      if ((event.key === 'Tab' || event.key === 'ArrowRight') && currentSuggestion) {
+        event.preventDefault();
+        acceptSuggestion();
+      }
+    });
+    document.querySelector('#clear-writer').addEventListener('click', () => {
+      setEditorText('');
+      latestRealtime = null;
+      renderRealtime();
+      editor.focus();
+    });
+    document.querySelector('#analyze-writer').addEventListener('click', async () => {
+      const text = editorText();
+      if (!text) return;
+      writerResult.classList.remove('hidden');
+      writerResult.querySelector('pre').textContent = 'Running full analysis...';
+      const response = await fetch('/analyze', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text}),
+      });
+      writerResult.querySelector('pre').textContent = JSON.stringify(await response.json(), null, 2);
+    });
+
+    document.querySelectorAll('[data-endpoint]').forEach((button) => button.addEventListener('click', async () => {
+      const input = document.querySelector(`#${button.dataset.input}`).value.trim();
+      const output = document.querySelector(`#${button.dataset.output}`);
+      if (!input) return;
+      const payload = button.dataset.mask === 'true' ? {text_with_mask: input, top_k: 5} : {text: input};
+      output.classList.remove('hidden');
+      output.textContent = 'Loading...';
+      const response = await fetch(`/${button.dataset.endpoint}`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
+      });
+      output.textContent = JSON.stringify(await response.json(), null, 2);
+    }));
+  </script>
+</body>
+</html>

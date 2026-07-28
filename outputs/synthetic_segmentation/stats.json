@@ -1,0 +1,16 @@
+{
+  "total_examples": 15000,
+  "train_examples": 13500,
+  "val_examples": 1500,
+  "total_characters": 886704,
+  "sources": {
+    "jathaka": 5000,
+    "swabasha": 10000
+  },
+  "bmes_tag_vocab": {
+    "0": "B",
+    "1": "M",
+    "2": "E",
+    "3": "S"
+  }
+}

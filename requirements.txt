@@ -1,0 +1,10 @@
+# Sinhala NLP Pipeline — core dependencies (Module 1+)
+# Install: pip install -r requirements.txt
+
+numpy>=1.24.0
+torch>=2.0.0
+
+# Optional: only required if you enable the LLM refinement layer
+# (SINHALA_LLM_PROVIDER=openai). See sinhala_nlp/models/llm_refiner.py.
+# openai>=1.30.0
+python-dotenv>=1.0.0
